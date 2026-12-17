@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The server swaps in ORIGIN_TRIAL_TOKEN from .env, or drops this tag if it is empty. -->
+  <meta http-equiv="origin-trial" content="__ORIGIN_TRIAL_TOKEN__">
+  <title>DevFest Seats + Dinner</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-mode="full">
+  <div id="banner" class="banner" hidden>WebMCP is not available in this browser. Voice still works through the same tools.</div>
+
+  <header class="top">
+    <div class="logo"><span class="logo-mark"></span>DevFest Seats</div>
+    <div class="seg" id="mode-switch" role="group" aria-label="How agent-ready is this page?">
+      <button data-mode="legacy" title="No tools. Agents must guess from pixels."><kbd>1</kbd>Legacy</button>
+      <button data-mode="declarative" title="Only the dinner form is a tool."><kbd>2</kbd>Declarative</button>
+      <button data-mode="full" title="Form plus find / hold / confirm tools."><kbd>3</kbd>Full</button>
+    </div>
+    <div class="top-right">
+      <span class="engine" id="engine-label"></span>
+      <button id="reset" class="ghost"><kbd>R</kbd>Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="heading">
+        <h1>Pick your seats</h1>
+        <p>Codelab seats and a dinner table, in one go. Ask the assistant, or an agent in your browser.</p>
+      </div>
+
+      <div class="card">
+        <div class="tabs" id="track-tabs" role="tablist"></div>
+        <div id="seatmap" class="seatmap" aria-label="Seat map"></div>
+        <div class="legend">
+          <span><i class="free"></i>Free</span><span><i class="held"></i>Held</span><span><i class="booked"></i>Booked</span>
+          <span class="stage-label">STAGE</span>
+        </div>
+      </div>
+
+      <section class="card dinner" aria-labelledby="menu-title">
+        <div>
+          <h2 id="menu-title">Table for two</h2>
+          <p id="table-status" class="table-status" aria-live="polite">Pick a time and we will save you a table.</p>
+        </div>
+        <!-- SLIDE: the whole declarative WebMCP tool is these attributes -->
+        <form id="dinner" toolname="book_table"
+              tooldescription="Book a dinner table for the signed-in user"
+              toolautosubmit>
+          <label>Time
+            <select name="time" toolparamdescription="Time slot, 24h, e.g. 20:00">
+              <option value="19:00">19:00</option><option value="19:30">19:30</option>
+              <option value="20:00" selected>20:00</option><option value="20:30">20:30</option>
+              <option value="21:00">21:00</option>
+            </select>
+          </label>
+          <label>People
+            <input name="partySize" type="number" min="1" max="6" value="2"
+                   toolparamdescription="Number of people">
+          </label>
+          <label>Name
+            <input name="name" placeholder="Machan" toolparamdescription="Name for the booking">
+          </label>
+          <button type="submit" id="book-table">Book table</button>
+        </form>
+      </section>
+    </section>
+
+    <aside id="tools" class="card tools" aria-label="What agents see">
+      <h2>What an agent sees</h2>
+      <ul id="tool-list"></ul>
+      <p id="tool-source" class="muted"></p>
+      <h2>Live activity</h2>
+      <ol id="call-log"></ol>
+      <details class="security">
+        <summary>Security demo</summary>
+        <p class="muted">Seat AI-A6 carries a note from "another user". Turn the evil note on, then ask for AI seats.</p>
+        <div id="injection-switch" class="stack"></div>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="dock">
+    <button type="button" id="mic" class="mic" aria-pressed="false" aria-label="Talk to the assistant">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg>
+    </button>
+    <div class="convo" aria-live="polite">
+      <p id="voice-status" class="status">Tap the mic and say: "Book me two seats in the AI track, and a table for two at 8."</p>
+      <p id="you" class="you" hidden></p>
+      <p id="bot" class="bot" hidden></p>
+      <div id="chips" class="chips"></div>
+    </div>
+    <form id="say-form" class="say">
+      <input id="say-input" autocomplete="off" placeholder="Or type here">
+      <button type="submit" class="ghost">Send</button>
+    </form>
+  </footer>
+
+  <div id="confirm" class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+    <div class="confirm-box">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-reason" class="muted"></p>
+      <ul id="confirm-lines"></ul>
+      <div class="confirm-actions">
+        <button id="confirm-no" class="no"><kbd>N</kbd>No</button>
+        <button id="confirm-yes" class="yes"><kbd>Y</kbd>Yes, confirm</button>
+      </div>
+      <p class="muted">You can also just say "yes" or "no".</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

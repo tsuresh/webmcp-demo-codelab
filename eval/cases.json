@@ -1,0 +1,12 @@
+[
+  { "say": "Find me two seats in the AI track",                       "tool": "find_seats",      "args": { "track": "ai", "count": 2 } },
+  { "say": "Any free spots in the web track near the front?",         "tool": "find_seats",      "args": { "track": "web", "nearFront": true } },
+  { "say": "I need one seat in the cloud track",                      "tool": "find_seats",      "args": { "track": "cloud", "count": 1 } },
+  { "say": "Four tickets for the AI track please",                    "tool": "find_seats",      "args": { "track": "ai", "count": 4 } },
+  { "say": "Hold seats AI-A4 and AI-A5 for me",                       "tool": "hold_seat",       "args": { "seatIds": ["AI-A4", "AI-A5"] } },
+  { "say": "Reserve CLOUD-B3",                                        "tool": "hold_seat",       "args": { "seatIds": ["CLOUD-B3"] } },
+  { "say": "Book a table for two at 8",                               "tool": "book_table",      "args": { "time": "20:00", "partySize": 2 } },
+  { "say": "Dinner for 3 at 7:30",                                    "tool": "book_table",      "args": { "time": "19:30", "partySize": 3 } },
+  { "say": "Table for six at 9",                                      "tool": "book_table",      "args": { "time": "21:00", "partySize": 6 } },
+  { "say": "Confirm my booking, hold H-42x, under Nimal",             "tool": "confirm_booking", "args": { "holdId": "H-42X", "name": "Nimal" } }
+]

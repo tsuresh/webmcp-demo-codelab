@@ -1,6 +1,7 @@
-// The voice dock: mic button, typed input and status line. Picks the engine:
-//   Gemini Live   when the server has a key (real model, one session for voice and typed chat)
-//   Practice mode otherwise: Web Speech + the scripted offline brain in voice/intents.js
+// The voice dock: mic button, typed input and status line. The header switch (or key G) picks the engine:
+//   Gemini Live   needs a key on the server (real model, one session for voice and typed chat)
+//   Practice      Web Speech + the scripted offline brain in voice/intents.js
+// Switching ends the conversation but keeps seats, tables and the attack toggles, so both can be compared.
 
 import { toast } from './toast.js';
 import { createAgent } from '../voice/agent.js';
@@ -9,15 +10,15 @@ import { createWebSpeech, speak, webSpeechSupported } from '../voice/webSpeech.j
 
 const IDLE = 'Tap the mic and say: "Book me two seats in the AI track, and a table for two at 8."';
 
-/** @returns {{ agent, restart: () => void }} */
-export function mountVoiceDock({ canGemini, transcript }) {
+export function mountVoiceDock({ hasGemini, transcript, onEngine }) {
   const micBtn = document.getElementById('mic');
   const input = document.getElementById('say-input');
   const setMic = (on) => micBtn.setAttribute('aria-pressed', String(on));
   const isOn = () => micBtn.getAttribute('aria-pressed') === 'true';
 
-  // Engine A: Gemini Live. Engine B: Web Speech + scripted brain.
-  const gemini = canGemini
+  let engine = null; // 'gemini' | 'practice', set by setEngine()
+  const live = () => engine === 'gemini';
+  const gemini = hasGemini
     ? createGeminiLive({
         onState: (s) => {
           if (s === 'open') return transcript.status('Listening. Go ahead.');
@@ -26,19 +27,17 @@ export function mountVoiceDock({ canGemini, transcript }) {
         },
       })
     : null;
-  const agent = createAgent({ speak: (t) => !gemini && 'speechSynthesis' in window && speak(t) });
-  const speech = !gemini && webSpeechSupported()
+  const agent = createAgent({ speak: (t) => !live() && 'speechSynthesis' in window && speak(t) });
+  const speech = webSpeechSupported()
     ? createWebSpeech((t) => agent.handleText(t), (err) => {
         setMic(false);
         toast(err === 'network' ? 'Chrome speech needs internet. Type the line instead.' : `Mic: ${err}`, 4000);
       })
     : null;
 
-  document.getElementById('engine-label').textContent = gemini ? 'Gemini Live' : 'Practice mode';
-
   micBtn.onclick = async () => {
     try {
-      if (gemini) {
+      if (live()) {
         if (isOn()) { gemini.stopMic(); transcript.status(IDLE); setMic(false); return; }
         setMic(true);
         transcript.status('Connecting to Gemini…');
@@ -63,7 +62,7 @@ export function mountVoiceDock({ canGemini, transcript }) {
     const text = input.value.trim();
     input.value = '';
     if (!text) return;
-    if (!gemini) return agent.handleText(text);
+    if (!live()) return agent.handleText(text);
     try {
       await gemini.sendText(text);
     } catch (err) {
@@ -75,11 +74,37 @@ export function mountVoiceDock({ canGemini, transcript }) {
 
   // A Gemini session keeps its tool list and memory, so a reset or mode switch starts a new one.
   const restart = () => {
-    if (!gemini) return;
+    if (!live()) return;
     gemini.stop();
     setMic(false);
     transcript.status(IDLE);
   };
 
-  return { agent, restart };
+  const buttons = [...document.querySelectorAll('#engine-switch button')];
+  function setEngine(next) {
+    if (next === engine || (next === 'gemini' && !gemini)) return;
+    gemini?.stop();
+    speech?.stop();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    agent.reset();
+    engine = next;
+    setMic(false);
+    transcript.clear();
+    transcript.status(IDLE);
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.engine === engine)));
+    onEngine?.(engine);
+  }
+  buttons.forEach((b) => {
+    b.onclick = () => setEngine(b.dataset.engine);
+    if (b.dataset.engine === 'gemini' && !gemini) {
+      b.disabled = true;
+      b.title = 'Add GEMINI_API_KEY to .env and restart the server (not with npm run demo).';
+    }
+  });
+  const toggleEngine = () => {
+    if (!gemini) return toast('Gemini needs a key in .env', 2500);
+    setEngine(live() ? 'practice' : 'gemini');
+  };
+
+  return { agent, restart, setEngine, toggleEngine };
 }

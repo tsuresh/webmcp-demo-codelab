@@ -5,6 +5,7 @@ export function mountTranscript() {
   const you = document.getElementById('you');
   const bot = document.getElementById('bot');
   const status = document.getElementById('voice-status');
+  const clear = () => { you.hidden = bot.hidden = true; status.hidden = false; };
   on('say', ({ who, text }) => {
     const el = who === 'user' ? you : bot;
     el.textContent = text;
@@ -13,7 +14,7 @@ export function mountTranscript() {
     if (who === 'user') bot.hidden = true;
   });
   on('change', ({ reason }) => {
-    if (reason === 'reset') { you.hidden = bot.hidden = true; status.hidden = false; }
+    if (reason === 'reset') clear();
   });
-  return { status: (t) => { status.textContent = t; status.hidden = false; } };
+  return { clear, status: (t) => { status.textContent = t; status.hidden = false; } };
 }

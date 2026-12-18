@@ -13,7 +13,7 @@ const useGemini = process.argv.includes('--gemini');
 async function pickWithGemini(text) {
   const { GoogleGenAI } = await import('@google/genai');
   const { config } = await import('dotenv');
-  config();
+  config({ quiet: true });
   if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not set');
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const res = await ai.models.generateContent({

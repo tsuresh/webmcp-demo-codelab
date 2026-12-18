@@ -12,7 +12,7 @@
 - Model: **`gemini-live-1`** (GA), `BidiGenerateContent` WebSocket. `gemini-4-live` is the older one.
 - Ephemeral token: `ai.authTokens.create({config:{uses, expireTime, newSessionExpireTime}})` with `apiVersion: 'v1beta'`; client passes `token.name` as `apiKey`.
 - Text in: `session.sendRealtimeInput({text})`. Audio: 16 kHz PCM in, 24 kHz out. Tool replies: `session.sendToolResponse({functionResponses})`.
-- **Not tested against the live service** (no key in the build environment). Engine A is written from the docs only. Try it once before the talk.
+- Tested against the live service on 18 Dec 2026: typed booking, voice input (synthetic audio), confirm dialog, evil note (ignored), Legacy. Not tested: a physical mic, barge-in.
 
 ## Deviations and decisions
 - `find_seats` also returns `alternatives` (next 2 free seats). Without it the evil note on AI-A6 would never reach the agent, because the 2 best seats are A4 and A5.
@@ -30,7 +30,10 @@
 - **Fixed:** seat "pop" animation restarted every second (now one repaint when the green fades); typing "y"/"n" in the text box answered the confirm dialog; a Gemini session was left open if the mic was denied; a missing `dist/` crashed the production server.
 - **Hardened:** `/api/token` checks the Host header (DNS rebinding) and sends `Cache-Control: no-store`.
 - **Structure:** voice wiring moved from `main.js` into `ui/voiceDock.js`; dead code removed; schema/HTML drift is covered by `test/schema.test.js`.
-- **Claude in Chrome:** it can drive this page like any browser agent. Whether it calls WebMCP tools directly depends on its version: check the "Live activity" panel.
+- **Claude in Chrome:** it can drive this page like any browser agent. Whether it calls WebMCP tools directly depends on its version: check the "Function calls" panel.
+
+## One Gemini session for voice and chat
+With a key, typed messages go to the same Gemini Live session as the mic. The first message or mic tap connects; tapping the mic off keeps the session for typing. Reset and mode switches end it, because a session's tool list and memory are fixed. Practice mode remains for `npm run demo`, `?demo=1` and no key.
 
 ## Confirm only when it can succeed
 `callTool()` runs `precheck()` before it opens the confirm dialog. `confirm_booking` is refused up front if the hold is missing, expired, from another session, or the name is blank. `book_table` is refused up front for a bad slot, a blank name or a slot that is already taken. The dialog then always shows real seats.

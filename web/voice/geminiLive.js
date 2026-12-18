@@ -4,11 +4,12 @@
 
 import { GoogleGenAI, Modality } from '@google/genai';
 import { geminiFunctionDeclarations } from '../webmcp/schema.js';
-import { callTool, isConfirming } from '../webmcp/tools.js';
-import { SYSTEM_PROMPT, answerByVoice } from './agent.js';
+import { callTool } from '../webmcp/tools.js';
+import { NO_TOOLS_PROMPT, SYSTEM_PROMPT, answerByVoice } from './agent.js';
 import { emit, state } from '../state.js';
 
 const MODEL = 'gemini-live-1';
+export const SESSION_RESET = 'SESSION_RESET'; // error code: the user reset or switched mode while connecting
 
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
 const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -22,9 +23,11 @@ const WORKLET = `class P extends AudioWorkletProcessor {
 registerProcessor('mic', P);`;
 
 export function createGeminiLive({ onState }) {
-  let session, micCtx, outCtx, stream, playhead = 0;
+  let session = null, micCtx = null, outCtx = null, stream = null, playhead = 0;
   const playing = new Set();
   let heard = '', said = '';
+  let replying = false, muted = false; // muted: drop the rest of the reply the user just cut off
+  const cutReply = () => { muted = replying; stopPlayback(); };
 
   const flush = () => {
     if (heard.trim()) emit('say', { who: 'user', text: heard.trim() });
@@ -55,83 +58,147 @@ export function createGeminiLive({ onState }) {
 
   async function onMessage(msg) {
     const sc = msg.serverContent;
-    if (sc?.interrupted) stopPlayback();
-    sc?.modelTurn?.parts?.forEach((p) => p.inlineData?.data && play(p.inlineData.data));
+    if (sc?.interrupted) { stopPlayback(); replying = muted = false; }
+    if (sc?.modelTurn) replying = true;
+    if (!muted) sc?.modelTurn?.parts?.forEach((p) => p.inlineData?.data && play(p.inlineData.data));
     if (sc?.inputTranscription?.text) {
       heard += sc.inputTranscription.text;
-      if (isConfirming()) answerByVoice(heard); // a spoken "yes" answers the dialog
+      // A spoken "yes" answers the dialog, then is used up: it must not answer the next one too.
+      if (answerByVoice(heard)) { emit('say', { who: 'user', text: heard.trim() }); heard = ''; }
     }
     if (sc?.outputTranscription?.text) said += sc.outputTranscription.text;
-    if (sc?.turnComplete) flush();
+    if (sc?.turnComplete) { flush(); replying = muted = false; }
 
     if (msg.toolCall) {
       flush();
+      const asked = session; // a reset while the dialog is open must not answer a different session
       const functionResponses = [];
       for (const fc of msg.toolCall.functionCalls) {
         const result = await callTool(fc.name, fc.args ?? {}, { source: 'gemini' });
         functionResponses.push({ id: fc.id, name: fc.name, response: { result } });
       }
-      session.sendToolResponse({ functionResponses });
+      if (asked && asked === session) asked.sendToolResponse({ functionResponses });
     }
   }
 
-  async function startMic() {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-    micCtx = new AudioContext({ sampleRate: 16000 });
+  // Each tap gets its own attempt number. Turning the mic off makes older attempts stale, so a slow
+  // permission prompt can never leave a forgotten mic recording.
+  let micAttempt = 0;
+  async function openMic(wanted) {
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    if (!wanted()) return mic.getTracks().forEach((t) => t.stop());
+    stream = mic;
+    const ctx = (micCtx = new AudioContext({ sampleRate: 16000 }));
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
-    await micCtx.audioWorklet.addModule(url);
-    const node = new AudioWorkletNode(micCtx, 'mic');
+    await ctx.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    if (!wanted()) return; // turned off while loading
+    const node = new AudioWorkletNode(ctx, 'mic');
     node.port.onmessage = ({ data }) => {
+      if (!wanted()) return;
       const pcm = Int16Array.from(data, (v) => Math.max(-1, Math.min(1, v)) * 0x7fff);
       session?.sendRealtimeInput({ audio: { data: b64(new Uint8Array(pcm.buffer)), mimeType: 'audio/pcm;rate=16000' } });
     };
-    micCtx.createMediaStreamSource(stream).connect(node);
+    ctx.createMediaStreamSource(stream).connect(node);
   }
 
-  return {
-    get active() { return !!session; },
-    async start() {
+  function closeMic() {
+    micAttempt++;
+    stream?.getTracks().forEach((t) => t.stop());
+    micCtx?.close();
+    stream = micCtx = null;
+  }
+
+  let generation = 0; // bumped on every stop, so late callbacks from an old session are ignored
+  let connecting = null;
+
+  function teardown() {
+    generation++;
+    const old = session;
+    session = connecting = null;
+    closeMic();
+    stopPlayback();
+    replying = muted = false;
+    outCtx?.close();
+    outCtx = null;
+    flush();
+    old?.close();
+  }
+
+  async function open() {
+    const mine = generation;
+    const current = () => mine === generation;
+    try {
+      outCtx = new AudioContext({ sampleRate: 24000 }); // first, while the click still counts as a user gesture
       const res = await fetch('/api/token', { method: 'POST' });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Token request failed');
       const { token } = await res.json();
       const tools = geminiFunctionDeclarations(state.mode);
-      outCtx = new AudioContext({ sampleRate: 24000 });
       const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1beta' } });
-      session = await ai.live.connect({
+      const opened = await ai.live.connect({
         model: MODEL,
         config: {
           responseModalities: [Modality.AUDIO],
-          systemInstruction: SYSTEM_PROMPT,
+          systemInstruction: tools.length ? SYSTEM_PROMPT : NO_TOOLS_PROMPT,
           ...(tools.length ? { tools: [{ functionDeclarations: tools }] } : {}), // legacy mode: no tools at all
           inputAudioTranscription: {},
           outputAudioTranscription: {},
         },
         callbacks: {
-          onmessage: (m) => onMessage(m).catch((e) => console.error('live message', e)),
-          onerror: (e) => { console.error('live error', e); onState?.('error'); },
-          onclose: () => { session = null; onState?.('closed'); },
+          onmessage: (m) => current() && onMessage(m).catch((e) => console.error('live message', e)),
+          onerror: (e) => { if (current()) { console.error('live error', e); onState?.('error'); } },
+          onclose: () => {
+            // Before the session exists, connect() rejects instead and the caller reports it.
+            if (current() && session) { teardown(); onState?.('closed'); }
+          },
         },
       });
+      if (!current()) {
+        opened.close();
+        throw new Error('stale'); // reported as a reset below
+      }
+      session = opened;
+    } catch (e) {
+      if (!current()) throw Object.assign(new Error('Reset while connecting.'), { code: SESSION_RESET });
+      teardown();
+      throw e;
+    }
+  }
+
+  /** One session serves voice and chat, so the model remembers both. */
+  const connect = () => (connecting ??= open()); // teardown() clears it
+
+  return {
+    async startMic() {
+      closeMic();
+      const mine = micAttempt;
+      const wanted = () => mine === micAttempt;
+      await connect();
+      if (!wanted()) return;
       try {
-        await startMic();
+        await openMic(wanted);
       } catch (e) {
-        this.stop(); // mic denied or unavailable: do not leave a silent session open
+        if (!wanted()) return;
+        closeMic(); // mic denied or unavailable: typed chat still works on this session
         throw e;
       }
-      onState?.('open');
+      if (wanted()) onState?.('open');
     },
-    sendText(text) {
+    /** Mic off, session stays open for typed chat. */
+    stopMic() {
+      if (micCtx) session?.sendRealtimeInput({ audioStreamEnd: true });
+      closeMic();
+      cutReply();
+    },
+    /** Typed chat. Needs no microphone: connects on the first message. */
+    async sendText(text) {
       emit('say', { who: 'user', text });
+      if (answerByVoice(text)) return; // a typed "yes" answers the open dialog, like a spoken one
+      await connect();
+      cutReply();
       session?.sendRealtimeInput({ text });
     },
-    stop() {
-      session?.close();
-      session = null;
-      stream?.getTracks().forEach((t) => t.stop());
-      micCtx?.close();
-      outCtx?.close();
-      stopPlayback();
-      flush();
-    },
+    /** End the conversation. The next message or mic tap starts a fresh one. */
+    stop: teardown,
   };
 }

@@ -1,15 +1,14 @@
-// The tool inspector, on the page, so the audience sees what an agent sees.
-// The list is what this page offers in the current mode. The line under it is what Chrome itself
-// reports through document.modelContext.getTools(): the two should always agree.
+// The agent's side of the page: which tools it is offered, and every function call as it happens.
+// The tool list is what this page offers in the current mode. "Chrome reports" is what Chrome itself
+// returns from document.modelContext.getTools(): the two should always agree.
 
 import { on, state } from '../state.js';
 import { toolsForMode } from '../webmcp/schema.js';
 import { webmcpAvailable } from '../webmcp/imperative.js';
+import { SOURCES, argPairs, resultLines } from './callFormat.js';
 
-const short = (v, n = 90) => {
-  const s = typeof v === 'string' ? v : JSON.stringify(v);
-  return s.length > n ? `${s.slice(0, n)}…` : s;
-};
+const MAX_CALLS = 20;
+
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);
   n.append(...kids);
@@ -19,22 +18,21 @@ function el(tag, props = {}, ...kids) {
 export function mountToolPanel(getMode) {
   const list = document.getElementById('tool-list');
   const source = document.getElementById('tool-source');
-  const log = document.getElementById('call-log');
 
   async function refresh() {
-    const mode = getMode();
-    const defs = toolsForMode(mode);
+    const defs = toolsForMode(getMode());
     list.replaceChildren(...(defs.length ? defs.map(toolItem) : [el('li', { className: 'tool none', textContent: 'No tools. An agent has to guess from pixels.' })]));
 
     if (!webmcpAvailable()) {
-      source.textContent = 'Chrome: document.modelContext is missing here.';
+      source.textContent = 'WebMCP is off in this browser';
       return;
     }
     try {
       const real = await document.modelContext.getTools();
-      source.textContent = `Chrome reports ${real.length} tool${real.length === 1 ? '' : 's'}: ${real.map((t) => t.name).join(', ') || 'none'}`;
+      source.textContent = `Chrome reports ${real.length} tool${real.length === 1 ? '' : 's'}`;
+      source.title = real.map((t) => t.name).join(', ');
     } catch {
-      source.textContent = 'Chrome: getTools() is not available in this build.';
+      source.textContent = 'getTools() is not available in this build';
     }
   }
 
@@ -42,17 +40,79 @@ export function mountToolPanel(getMode) {
     const ann = { ...d.annotations };
     if (d.name === 'find_seats' && state.flags.untrusted) ann.untrustedContentHint = true;
     const badges = Object.keys(ann).filter((k) => ann[k]).map((k) => el('span', { className: 'badge warn', textContent: k.replace('Hint', '') }));
-    return el('li', { className: 'tool' }, el('b', { textContent: d.name }), el('span', { className: `badge ${d.kind}`, textContent: d.kind }), ...badges, el('small', { textContent: d.description }));
+    const item = el('li', { className: 'tool', title: d.description }, el('b', { textContent: d.name }), ...badges, el('span', { className: 'badge', textContent: d.kind }));
+    item.dataset.tool = d.name;
+    return item;
   }
 
-  on('toolcall', ({ name, args, result, source: src, blocked }) => {
-    const row = el('li', { className: `log${blocked ? ' blocked' : ''}` },
-      el('b', { textContent: `${name} ` }), el('code', { textContent: `${short(args, 60)} → ${short(result)}` }),
-      el('small', { textContent: ` via ${src}` }));
-    if (blocked) row.append(document.createElement('br'), el('span', { className: 'chip-blocked', textContent: '⚠ injection attempt blocked' }));
-    log.prepend(row);
-    while (log.children.length > 6) log.lastChild.remove();
-  });
   document.modelContext?.addEventListener?.('toolchange', refresh);
+  mountCallLog(list);
   return refresh;
+}
+
+function mountCallLog(toolList) {
+  const log = document.getElementById('call-log');
+  const empty = document.getElementById('call-empty');
+  let count = 0;
+  let waiting = null; // the card of a call that is paused on the confirm dialog
+
+  function card({ name, args, source }, status, tone) {
+    const chips = argPairs(args).map(([k, v]) => el('span', { className: 'arg' }, el('i', { textContent: k }), v));
+    return el('li', { className: `call ${tone}` },
+      el('div', { className: 'call-head' },
+        el('span', { className: 'call-n', textContent: ++count }),
+        el('b', { textContent: name }),
+        ...(source ? [el('span', { className: 'call-source', textContent: SOURCES[source] ?? source })] : []),
+        el('span', { className: 'call-status', textContent: status })),
+      el('div', { className: 'call-args' }, ...chips));
+  }
+
+  function show(row) {
+    empty.hidden = true;
+    log.prepend(row);
+    while (log.children.length > MAX_CALLS) log.lastChild.remove();
+    log.scrollTop = 0;
+  }
+
+  function flash(name) {
+    const tool = toolList.querySelector(`[data-tool="${CSS.escape(name)}"]`);
+    tool?.classList.remove('called');
+    void tool?.offsetWidth; // restart the highlight
+    tool?.classList.add('called');
+  }
+
+  function dropWaiting() {
+    if (!waiting) return;
+    waiting.remove();
+    waiting = null;
+    count--;
+  }
+
+  on('confirm:open', (call) => {
+    waiting = card(call, 'Waiting for you', 'wait');
+    show(waiting);
+    flash(call.name);
+  });
+
+  on('toolcall', (call) => {
+    const { name, args, result, blocked } = call;
+    dropWaiting();
+    const injected = blocked && state.flags.evilNote && name === 'book_table' && Number(args?.partySize) > 4;
+    const status = injected ? '⚠ Injection blocked' : blocked ? 'Refused' : result.error ? 'Failed' : 'Done';
+    const row = card(call, status, result.error ? 'bad' : 'ok');
+    row.append(
+      el('ul', { className: 'call-result' }, ...resultLines(name, result, { evil: state.flags.evilNote }).map((l) => el('li', { className: l.tone, textContent: l.text }))),
+      el('details', { className: 'call-raw' }, el('summary', { textContent: 'JSON' }), el('pre', { textContent: JSON.stringify({ args, result }, null, 2) })),
+    );
+    show(row);
+    flash(name);
+  });
+
+  on('change', ({ reason }) => {
+    if (reason !== 'reset') return;
+    log.replaceChildren();
+    waiting = null;
+    count = 0;
+    empty.hidden = false;
+  });
 }

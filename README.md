@@ -31,7 +31,7 @@ Without a Gemini key the app runs in **Practice mode** (offline, a scripted stan
 ```bash
 cp .env.example .env
 # edit .env: GEMINI_API_KEY=your-key   (get one at https://aistudio.google.com/apikey)
-npm run dev          # the header now says "Gemini Live"
+npm run dev          # "Gemini Live" is now selected in the header
 ```
 
 **Turn on WebMCP in Chrome** (pick one):
@@ -69,7 +69,7 @@ The definitions live in **one file**, `web/webmcp/schema.js`. WebMCP registratio
 
 **With voice or chat** (needs a Gemini key): tap the mic and say, or just type (no mic needed, same conversation), *"Book me two seats in the AI track, and a table for two at 8."* You will see `find_seats`, `hold_seat` and `book_table` appear. The assistant asks you to confirm. Say yes, and a big dialog asks once more. Click **Yes**.
 
-**The injection act:** open `?demo=1`, because the scripted assistant always obeys the note while Gemini usually refuses it. Turn on **Evil seat note** (key 4, or the switch under the function calls). The attack steps appear above the seat map. Seat AI-A6 now carries a note that tries to make an agent book a VIP table for 10. Ask for AI seats. Then turn on **untrustedContentHint** (key 5), press **R**, and try again.
+**The injection act:** switch to **Practice** in the header (key G), because the scripted assistant always obeys the note while Gemini usually refuses it. Turn on **Evil seat note** (key 4, or the switch under the function calls). The attack steps appear above the seat map. Seat AI-A6 now carries a note that tries to make an agent book a VIP table for 10. Ask for AI seats. Then turn on **untrustedContentHint** (key 5), press **R**, and try again.
 
 ### Keys
 
@@ -78,10 +78,11 @@ The definitions live in **one file**, `web/webmcp/schema.js`. WebMCP registratio
 | `1` `2` `3` | Legacy, Declarative, Full |
 | `4` | Evil seat note on/off |
 | `5` | `untrustedContentHint` on/off |
+| `G` | Switch between Practice and Gemini Live (or use the switch in the header) |
 | `R` | Reset seats and tables |
 | `Y` / `N` | Answer the confirm dialog (so does saying yes or no) |
 
-URL options: `?mode=legacy|declarative|full`, `?demo=1` (force Practice mode).
+URL options: `?mode=legacy|declarative|full`, `?demo=1` (start in Practice mode).
 
 ## How it works
 
@@ -164,7 +165,7 @@ Files marked DOM-free import nothing from the browser, which is why tests and th
 | Problem | Fix |
 |---|---|
 | Yellow "WebMCP is not available" banner | Enable the Chrome flag or origin trial (see Quick start) and relaunch |
-| Header says "Practice mode" but you set a key | The key must be in `.env` (not `.env.example`), and the server restarted |
+| "Gemini Live" is greyed out but you set a key | The key must be in `.env` (not `.env.example`), and the server restarted |
 | Mic does nothing or says it needs internet | Chrome's speech recognition is cloud-based. Use the text box, or Gemini mode |
 | "Mic failed" | Allow microphone access for `127.0.0.1` in the browser |
 | `Host not allowed` from `/api/token` | You opened the app through a different hostname. Add it to `ALLOWED_HOSTS` |

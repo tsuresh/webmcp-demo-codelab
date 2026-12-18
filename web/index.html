@@ -19,7 +19,10 @@
       <button data-mode="full" title="Form plus find / hold / confirm tools."><kbd>3</kbd>Full</button>
     </div>
     <div class="top-right">
-      <span class="engine" id="engine-label"></span>
+      <div class="seg" id="engine-switch" role="group" aria-label="Which assistant answers?">
+        <button data-engine="practice" title="Scripted assistant. Always obeys the evil note. Key G switches.">Practice</button>
+        <button data-engine="gemini" title="Real model. Usually refuses the evil note. Key G switches.">Gemini Live</button>
+      </div>
       <button id="reset" class="ghost"><kbd>R</kbd>Reset</button>
     </div>
   </header>

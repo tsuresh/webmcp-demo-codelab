@@ -15,7 +15,9 @@ export function mountConfirmDialog() {
     document.getElementById('confirm-reason').textContent = reason;
     lines.replaceChildren(...items.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
     root.hidden = false;
-    document.getElementById('confirm-yes').focus();
+    // Never put a stray Space or Enter on Yes, and do not pull focus from someone mid-sentence.
+    const typing = document.activeElement?.matches?.('input, textarea') && document.activeElement.value;
+    if (!typing) document.getElementById('confirm-no').focus();
   });
   on('confirm:close', () => (root.hidden = true));
   document.getElementById('confirm-yes').onclick = () => answerConfirm(true);

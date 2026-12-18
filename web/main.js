@@ -32,7 +32,7 @@ mountInjectionToggle();
 mountSecurityFlow();
 const transcript = mountTranscript();
 const refreshPanel = mountToolPanel(() => mode);
-const { agent } = mountVoiceDock({ canGemini, transcript });
+const { agent, restart } = mountVoiceDock({ canGemini, transcript });
 document.getElementById('banner').hidden = webmcpAvailable();
 bindDinnerForm((text) => toast(text, 2500));
 on('toolcall', ({ name, result }) => {
@@ -44,6 +44,7 @@ let syncing = Promise.resolve();
 const resyncTools = () => (syncing = syncing.then(() => syncImperative(mode)).then(refreshPanel, console.error));
 
 function setMode(next) {
+  if (next !== mode) restart();
   mode = state.mode = next;
   history.replaceState(null, '', `?${new URLSearchParams({ ...Object.fromEntries(params), mode })}`);
   document.body.dataset.mode = mode;
@@ -59,6 +60,7 @@ on('flags', resyncTools); // the untrustedContentHint annotation changes with to
 function reset() {
   state.reset();
   agent.reset();
+  restart();
   toast('Reset', 1200);
 }
 document.getElementById('reset').onclick = reset;

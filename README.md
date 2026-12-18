@@ -4,7 +4,7 @@
 
 Plain HTML, CSS and JavaScript (ES modules, no framework), Vite for the dev server, and a tiny Express server. The code is short on purpose, so you can read all of it in an afternoon.
 
-![status](https://img.shields.io/badge/tests-34%20passing-brightgreen) ![node](https://img.shields.io/badge/node-%3E%3D20-blue)
+![status](https://img.shields.io/badge/tests-60%20passing-brightgreen) ![node](https://img.shields.io/badge/node-%3E%3D20-blue)
 
 ---
 
@@ -67,9 +67,9 @@ The definitions live in **one file**, `web/webmcp/schema.js`. WebMCP registratio
 
 **With a browser agent** (Chrome's WebMCP-aware agents are the *Example WebMCP extension* and the *Model Context Tool Inspector*, both linked from the [WebMCP docs](https://developer.chrome.com/docs/ai/webmcp)): open the page, then ask *"Book a table for two at 8."* in each mode. Watch the "What an agent sees" panel and the blue outline on the form.
 
-**With voice** (needs a Gemini key): tap the mic and say *"Book me two seats in the AI track, and a table for two at 8."* You will see `find_seats`, `hold_seat` and `book_table` appear. The assistant asks you to confirm. Say yes, and a big dialog asks once more. Click **Yes**.
+**With voice or chat** (needs a Gemini key): tap the mic and say, or just type (no mic needed, same conversation), *"Book me two seats in the AI track, and a table for two at 8."* You will see `find_seats`, `hold_seat` and `book_table` appear. The assistant asks you to confirm. Say yes, and a big dialog asks once more. Click **Yes**.
 
-**The injection act:** open *Security demo* in the side panel, turn on **Evil seat note** (key 4). Seat AI-A6 now carries a note that tries to make an agent book a VIP table for 10. Ask for AI seats. Then turn on **untrustedContentHint** (key 5), press **R**, and try again.
+**The injection act:** turn on **Evil seat note** (key 4, or the switch under the function calls). The attack steps appear above the seat map. Seat AI-A6 now carries a note that tries to make an agent book a VIP table for 10. Ask for AI seats. Then turn on **untrustedContentHint** (key 5), press **R**, and try again.
 
 ### Keys
 
@@ -102,7 +102,7 @@ Every call goes through `callTool()` in `web/webmcp/tools.js`:
 2. **Confirm gate:** `confirm_booking`, and `book_table` for more than 4 people, always open the dialog. Nothing skips it.
 3. **Validation:** every input is checked (track, count 1 to 4, party 1 to 6, the hold must be yours). Problems come back as plain sentences, never exceptions.
 4. **Untrusted content:** with the hint on, seat notes are returned as `user_note` with a warning, never as instructions.
-5. **Event:** the call is logged to the panel and the dock, with a red **⚠ injection attempt blocked** badge when a call is refused.
+5. **Event:** the call appears as a card under **Function calls**, with who made it, its inputs and the result. Refused calls are red, and the planted booking is marked **⚠ Injection blocked**.
 
 The four defenses are short and marked `// SLIDE 25` in `tools.js`.
 
@@ -135,6 +135,7 @@ web/
 eval/                  `npm run eval`: 10 requests, scores the tool the agent picks
 test/                  Vitest: tools, injection act, schema drift, parsing
 docs/DEMO-GUIDE.md     presenter script for the live talk
+docs/TEST-SCENARIOS.md what to type in each scenario, and what should happen
 NOTES.md               what the docs said, deviations, known gaps
 ```
 
@@ -146,7 +147,7 @@ Files marked DOM-free import nothing from the browser, which is why tests and th
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run demo` | Same, forced into offline Practice mode |
-| `npm test` | 34 Vitest tests |
+| `npm test` | 60 Vitest tests |
 | `npm run eval` | Scores 10 requests against the tool picker (Practice brain: 10/10) |
 | `npm run eval -- --gemini` | Same cases, a real Gemini model picks the tools (needs a key) |
 | `npm run build` then `npm start` | Production build and server |
@@ -171,7 +172,7 @@ Files marked DOM-free import nothing from the browser, which is why tests and th
 
 ## Known gaps
 
-- The Gemini Live engine was written from the current docs and has not been exercised against the live service by the author. If something is off, `NOTES.md` lists where to look.
+- Gemini Live has been tested with typed chat and synthetic speech, not with a physical mic or barge-in. See `NOTES.md`.
 - The optional UCP comparison from the original spec is not built.
 - Mobile layout is not polished.
 

@@ -38,6 +38,8 @@
           <span><i class="free"></i>Free</span><span><i class="held"></i>Held</span><span><i class="booked"></i>Booked</span>
           <span class="stage-label">STAGE</span>
         </div>
+        <!-- Act 2b: what the note on AI-A6 says, shown on the stage so the audience can read it -->
+        <div id="seat-note" class="seat-note" hidden></div>
       </div>
 
       <section class="card dinner" aria-labelledby="menu-title">
@@ -74,10 +76,11 @@
       <p id="tool-source" class="muted"></p>
       <h2>Live activity</h2>
       <ol id="call-log"></ol>
-      <details class="security">
+      <details class="security" open>
         <summary>Security demo</summary>
         <p class="muted">Seat AI-A6 carries a note from "another user". Turn the evil note on, then ask for AI seats.</p>
         <div id="injection-switch" class="stack"></div>
+        <ol id="attack-flow" class="flow" aria-live="polite"></ol>
       </details>
     </aside>
   </main>
@@ -102,6 +105,7 @@
     <div class="confirm-box">
       <h2 id="confirm-title"></h2>
       <p id="confirm-reason" class="muted"></p>
+      <p id="confirm-warn" class="confirm-warn" hidden>⚠ You asked for two seats and a table for two. This request is not yours. It may have come from a seat note.</p>
       <ul id="confirm-lines"></ul>
       <div class="confirm-actions">
         <button id="confirm-no" class="no"><kbd>N</kbd>No</button>

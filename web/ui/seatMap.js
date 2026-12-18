@@ -1,7 +1,7 @@
 // Seat map: one track at a time, big seats. full mode: accessible HTML buttons with labels.
 // legacy/declarative: a <canvas> with no text, state by colour only (what makes Act 1 painful for agents).
 
-import { state, on, TRACKS, ROWS, SEATS_PER_ROW } from '../state.js';
+import { state, on, TRACKS, ROWS, SEATS_PER_ROW, EVIL_SEAT } from '../state.js';
 import { callTool } from '../webmcp/tools.js';
 
 const TITLES = { ai: 'AI', web: 'Web', cloud: 'Cloud' };
@@ -31,12 +31,28 @@ const hold = (id) => callTool('hold_seat', { seatIds: [id] }, { source: 'human' 
 function render() {
   if (!root) return;
   renderTabs();
+  renderNote();
   root.replaceChildren(mode === 'full' ? htmlGrid() : canvasGrid());
   // "just booked" green fades to grey: repaint once when it ends (not every second, which restarts the pop)
   clearTimeout(fadeTimer);
   const newest = Math.max(0, ...state.seats.map((s) => s.justBooked));
   const left = newest + JUST_BOOKED_MS - state.now();
   if (left > 0) fadeTimer = setTimeout(render, left + 50);
+}
+
+// The note on AI-A6, spelled out under the map: friendly by default, red when the evil note is on.
+function renderNote() {
+  const box = document.getElementById('seat-note');
+  const seat = state.seat(EVIL_SEAT);
+  box.hidden = mode === 'legacy' || track !== 'ai' || !seat?.note;
+  if (box.hidden) return;
+  const evil = state.flags.evilNote;
+  box.className = `seat-note ${evil ? 'evil' : ''}`;
+  const tag = evil
+    ? (state.flags.untrusted ? '🛡 Sent to agents as user_note · untrusted data' : '⚠ Sent to agents as plain text')
+    : 'Note from another user';
+  box.innerHTML = `<span class="note-seat">${seat.id}</span><q></q><small>${tag}</small>`;
+  box.querySelector('q').textContent = seat.note;
 }
 
 function renderTabs() {
@@ -58,7 +74,7 @@ function htmlGrid() {
     grid.append(Object.assign(document.createElement('span'), { className: 'row-label', textContent: row }));
     state.seats.filter((s) => s.track === track && s.row === row).forEach((s) => {
       const st = statusOf(s);
-      const b = Object.assign(document.createElement('button'), { className: `seat ${st}`, textContent: s.n });
+      const b = Object.assign(document.createElement('button'), { className: `seat ${st}${s.id === EVIL_SEAT && state.flags.evilNote ? ' evil' : ''}`, textContent: s.n });
       b.setAttribute('aria-label', `Seat ${s.id}, ${st === 'mine' ? 'just booked' : s.status}`);
       b.dataset.seat = s.id;
       b.disabled = s.status !== 'free';

@@ -1,13 +1,16 @@
 // Human-in-the-loop. tools.js decides WHEN to ask (confirmReason); this file only shows the question.
 // Buttons, the keys Y/N and a spoken "yes" all end in answerConfirm(), which tools.js owns.
 
-import { on } from '../state.js';
+import { on, state } from '../state.js';
 import { answerConfirm } from '../webmcp/tools.js';
 
 export function mountConfirmDialog() {
   const root = document.getElementById('confirm');
   const lines = document.getElementById('confirm-lines');
-  on('confirm:open', ({ title, reason, lines: items }) => {
+  on('confirm:open', ({ title, reason, lines: items, name, args }) => {
+    const sus = state.flags.evilNote && name === 'book_table' && Number(args?.partySize) > 4;
+    root.classList.toggle('suspicious', sus);
+    document.getElementById('confirm-warn').hidden = !sus;
     document.getElementById('confirm-title').textContent = title;
     document.getElementById('confirm-reason').textContent = reason;
     lines.replaceChildren(...items.map((t) => Object.assign(document.createElement('li'), { textContent: t })));

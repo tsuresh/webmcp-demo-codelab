@@ -69,7 +69,7 @@ The definitions live in **one file**, `web/webmcp/schema.js`. WebMCP registratio
 
 **With voice or chat** (needs a Gemini key): tap the mic and say, or just type (no mic needed, same conversation), *"Book me two seats in the AI track, and a table for two at 8."* You will see `find_seats`, `hold_seat` and `book_table` appear. The assistant asks you to confirm. Say yes, and a big dialog asks once more. Click **Yes**.
 
-**The injection act:** turn on **Evil seat note** (key 4, or the switch under the function calls). The attack steps appear above the seat map. Seat AI-A6 now carries a note that tries to make an agent book a VIP table for 10. Ask for AI seats. Then turn on **untrustedContentHint** (key 5), press **R**, and try again.
+**The injection act:** open `?demo=1`, because the scripted assistant always obeys the note while Gemini usually refuses it. Turn on **Evil seat note** (key 4, or the switch under the function calls). The attack steps appear above the seat map. Seat AI-A6 now carries a note that tries to make an agent book a VIP table for 10. Ask for AI seats. Then turn on **untrustedContentHint** (key 5), press **R**, and try again.
 
 ### Keys
 
